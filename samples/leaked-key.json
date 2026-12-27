@@ -1,0 +1,5 @@
+{
+  "title": "Access key exposed in a public repository",
+  "details": "A scanner found api_key=EXAMPLE-NOT-REAL in config.yml. The commit has been public for two hours.",
+  "source": "secret-scanner"
+}

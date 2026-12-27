@@ -1,0 +1,327 @@
+{
+  "id": "exchangeratepipe",
+  "name": "Exchange rate pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 18 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "4246542f-6f3e-5f98-b8eb-c1cfe6c9395a",
+      "name": "Every weekday at 6pm",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e69dd515-8eb3-5142-a684-5f3e61235bae",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sourceUrl",
+              "name": "sourceUrl",
+              "value": "https://api.frankfurter.dev/v1/latest?base=SGD&symbols=USD,EUR,GBP,JPY,MYR",
+              "type": "string"
+            },
+            {
+              "id": "base",
+              "name": "base",
+              "value": "SGD",
+              "type": "string"
+            },
+            {
+              "id": "expected",
+              "name": "expected",
+              "value": "USD,EUR,GBP,JPY,MYR",
+              "type": "string"
+            },
+            {
+              "id": "folder",
+              "name": "folder",
+              "value": "/home/node/.n8n-files",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "06dadad9-10cf-54fd-9bfa-287add84f415",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.sourceUrl }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "ded96dcf-5035-5737-a6e4-22a530011f0c",
+      "name": "Get rates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// One row per currency. A missing, zero or non-numeric rate fails the run instead of being saved.\nconst { base, expected } = $('Settings').first().json;\nconst data = $input.first().json;\nconst problems = [];\nif (data.base !== base) problems.push(`Expected base ${base} but got ${data.base}`);\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(data.date ?? '')) problems.push('The date is missing or invalid');\n\nconst rows = expected.split(',').map((currency) => ({ date: data.date, base, currency, rate: data.rates?.[currency] }));\nfor (const { currency, rate } of rows) {\n  if (typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0) problems.push(`No valid rate for ${currency}`);\n}\nreturn [{ json: { ok: problems.length === 0, problems, date: data.date, rows } }];\n"
+      },
+      "id": "0bd5d277-a2ba-55a7-ac10-0b86460be9f4",
+      "name": "Check rates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "000e8f18-7d0c-5009-9254-951cabbeb438",
+      "name": "Data is good?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "rows",
+        "options": {}
+      },
+      "id": "06b59b4c-fa2f-5810-a803-4f55474beda2",
+      "name": "Split into rows",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "options": {}
+      },
+      "id": "de7cc494-b3ae-541a-916e-63714b85780c",
+      "name": "Make CSV",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.folder }}/rates-{{ $('Check rates').first().json.date }}.csv",
+        "options": {}
+      },
+      "id": "629c6401-7a44-5df2-835d-149e54304b06",
+      "name": "Save CSV",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Exchange rates were not saved. {{ $json.problems ? $json.problems.join('; ') : 'The rates service did not respond: ' + ($json.error?.message ?? $json.error ?? 'unknown error') }}"
+      },
+      "id": "ad4304d6-65de-5fae-a0e6-64968d5e316f",
+      "name": "Stop with a clear error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Exchange rate pipeline\nFetches daily SGD rates, checks every value and saves one CSV per date.\n\nRunning it twice on the same day replaces that day's file instead of adding duplicates. Bad data stops the run with a clear error and saves nothing.\n\nNeeds no account.",
+        "height": 220,
+        "width": 560,
+        "color": 4
+      },
+      "id": "6f84fcb2-05c2-5366-8fe5-a4ab1f3b152d",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -300
+      ]
+    }
+  ],
+  "connections": {
+    "Every weekday at 6pm": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Get rates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get rates": {
+      "main": [
+        [
+          {
+            "node": "Check rates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop with a clear error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check rates": {
+      "main": [
+        [
+          {
+            "node": "Data is good?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data is good?": {
+      "main": [
+        [
+          {
+            "node": "Split into rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop with a clear error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split into rows": {
+      "main": [
+        [
+          {
+            "node": "Make CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make CSV": {
+      "main": [
+        [
+          {
+            "node": "Save CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

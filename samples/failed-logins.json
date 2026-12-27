@@ -1,0 +1,5 @@
+{
+  "title": "Repeated failed logins",
+  "details": "Brute force attempt: 40 failed login tries on one test account from a single address. None succeeded.",
+  "source": "login-monitor"
+}

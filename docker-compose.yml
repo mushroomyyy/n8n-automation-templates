@@ -1,0 +1,18 @@
+services:
+  n8n:
+    image: n8nio/n8n:${N8N_VERSION:-2.50.20}
+    restart: unless-stopped
+    ports:
+      # Only this computer can reach n8n. Put a proxy with HTTPS in front before opening it up.
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    environment:
+      GENERIC_TIMEZONE: ${TIMEZONE:-Asia/Singapore}
+      TZ: ${TIMEZONE:-Asia/Singapore}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./output:/home/node/.n8n-files
+      - ./workflows:/workflows:ro
+
+volumes:
+  n8n_data:
